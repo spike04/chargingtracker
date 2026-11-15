@@ -15,6 +15,7 @@ import '../widgets/async_state_views.dart';
 import '../widgets/cycle_history_grid.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/frosted_bar.dart';
+import '../widgets/next_charge_prediction_card.dart';
 import '../widgets/session_card.dart';
 import '../widgets/stat_card.dart';
 
@@ -123,6 +124,18 @@ class DashboardPage extends StatelessWidget {
                               _toolbarHeight +
                               8,
                         ),
+                        if (state.prediction != null)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              _horizontal,
+                              0,
+                              _horizontal,
+                              16,
+                            ),
+                            child: NextChargePredictionCard(
+                              prediction: state.prediction!,
+                            ),
+                          ),
                         Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: _horizontal,
@@ -130,6 +143,7 @@ class DashboardPage extends StatelessWidget {
                           child: CycleHistoryGrid(
                             sessions: state.sessions,
                             cycle: state.cycle,
+                            prediction: state.prediction,
                             onLogCharge: () =>
                                 openChargingSessionSheet(context),
                           ),

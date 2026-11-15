@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../../domain/entities/charging_cycle.dart';
+import '../../domain/entities/charging_prediction.dart';
 import '../../domain/entities/charging_session.dart';
 import '../../domain/entities/charging_summary.dart';
 
@@ -32,6 +33,9 @@ class ChargingState extends Equatable {
   bool get hasError => errorMessage != null;
 
   ChargingCycle get cycle => ChargingCycle.fromSessions(sessions);
+
+  ChargingPrediction? get prediction =>
+      ChargingPrediction.fromSessions(sessions);
 
   List<ChargingSession> get visibleSessions => switch (filter) {
     ChargingFilter.all => sessions,

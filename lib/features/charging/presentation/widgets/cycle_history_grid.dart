@@ -6,6 +6,7 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/utils/date_formatter.dart';
 import '../../domain/entities/charging_cycle.dart';
+import '../../domain/entities/charging_prediction.dart';
 import '../../domain/entities/charging_session.dart';
 import '../utils/charging_type_ui.dart';
 
@@ -29,6 +30,7 @@ class CycleHistoryGrid extends StatelessWidget {
     required this.sessions,
     required this.cycle,
     required this.onLogCharge,
+    this.prediction,
     this.compact = false,
     super.key,
   });
@@ -36,6 +38,7 @@ class CycleHistoryGrid extends StatelessWidget {
   final List<ChargingSession> sessions;
   final ChargingCycle cycle;
   final VoidCallback onLogCharge;
+  final ChargingPrediction? prediction;
 
   /// The one row home screen version: the title, the row being filled and the
   /// action. It leaves out tooltips too, as they need an [Overlay], which the
@@ -65,44 +68,51 @@ class CycleHistoryGrid extends StatelessWidget {
         borderRadius: AppSpacing.radiusJumbo,
         side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.55)),
       ),
-      child: Padding(
-        padding: compact
-            ? const EdgeInsets.fromLTRB(16, 10, 16, 10)
-            : const EdgeInsets.fromLTRB(16, 14, 16, 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Charging pattern',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
+        child: Padding(
+          padding: compact
+              ? const EdgeInsets.fromLTRB(16, 14, 16, 14)
+              : const EdgeInsets.fromLTRB(16, 14, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    'Charging',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (!compact) ...[
+                    const Spacer(),
+                    _Legend(scheme: scheme),
+                  ] else ...[
+                    const Spacer(),
+                    if (prediction != null)
+                      SizedBox(
+                        width: 72,
+                        child: _PredictionBar(
+                          prediction: prediction!,
+                          scheme: scheme,
+                          height: 8,
                         ),
                       ),
-                      if (!compact) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          _subtitle(completedCycles),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ],
+                    if (prediction != null) const SizedBox(width: 10),
+                    _Legend(scheme: scheme),
+                  ],
+                ],
+              ),
+              if (!compact) ...[
+                const SizedBox(height: 2),
+                Text(
+                  _subtitle(completedCycles),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
-                const SizedBox(width: 12),
-                _Legend(scheme: scheme),
               ],
-            ),
-            SizedBox(height: compact ? 8 : 14),
+              SizedBox(height: compact ? 12 : 14),
             LayoutBuilder(
               builder: (context, constraints) {
                 const gaps = _gap * (_cycleLen - 1);
@@ -548,6 +558,76 @@ class _LegendDot extends StatelessWidget {
     height: 10,
     decoration: BoxDecoration(color: color, shape: BoxShape.circle),
   );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Prediction fill bar — compact pulse indicator shown inside the card header
+// ─────────────────────────────────────────────────────────────────────────────
+class _PredictionBar extends StatelessWidget {
+  const _PredictionBar({
+    required this.prediction,
+    required this.scheme,
+    this.height = 4,
+  });
+
+  final ChargingPrediction prediction;
+  final ColorScheme scheme;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = scheme.primary;
+    final fill = prediction.fillFraction;
+    final isOverdue = prediction.urgency == PredictionUrgency.soon;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(99),
+      child: SizedBox(
+        height: height,
+        child: CustomPaint(
+          painter: _BarPainter(
+            fraction: fill,
+            pulse: 0.5,
+            color: accent,
+            baseAlpha: isOverdue ? 0.55 : 0.35,
+          ),
+          child: Container(color: accent.withValues(alpha: 0.10)),
+        ),
+      ),
+    );
+  }
+}
+
+class _BarPainter extends CustomPainter {
+  const _BarPainter({
+    required this.fraction,
+    required this.pulse,
+    required this.color,
+    required this.baseAlpha,
+  });
+
+  final double fraction;
+  final double pulse;
+  final Color color;
+  final double baseAlpha;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (fraction <= 0) return;
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, size.width * fraction, size.height),
+      Paint()
+        ..color = color.withValues(alpha: baseAlpha + 0.20 * pulse)
+        ..style = PaintingStyle.fill,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BarPainter old) =>
+      old.fraction != fraction ||
+      old.pulse != pulse ||
+      old.color != color ||
+      old.baseAlpha != baseAlpha;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

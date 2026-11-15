@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../domain/entities/charging_cycle.dart';
+import '../../domain/entities/charging_prediction.dart';
 import '../../domain/entities/charging_session.dart';
 import '../widgets/cycle_history_grid.dart';
 
@@ -80,6 +81,7 @@ abstract final class ChargingHomeWidget {
           child: CycleHistoryGrid(
             sessions: sessions,
             cycle: ChargingCycle.fromSessions(sessions),
+            prediction: ChargingPrediction.fromSessions(sessions),
             onLogCharge: () {},
             compact: true,
           ),
