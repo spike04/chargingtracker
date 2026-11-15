@@ -1,6 +1,6 @@
 import 'dart:ui';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Translucent bar that blurs the content scrolling behind it and separates
 /// itself with a hairline bottom border.

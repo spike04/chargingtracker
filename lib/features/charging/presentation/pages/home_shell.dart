@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../bloc/charging_bloc.dart';
 import '../bloc/charging_event.dart';
@@ -66,9 +66,8 @@ class _HomeShellState extends State<HomeShell> {
         listener: (context, state) {
           final message = state.errorMessage;
           if (message == null) return;
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(message)));
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(message)));
           context.read<ChargingBloc>().add(const ChargingErrorDismissed());
         },
       ),
@@ -85,9 +84,8 @@ class _HomeShellState extends State<HomeShell> {
         decoration: BoxDecoration(
           border: Border(
             top: BorderSide(
-              color: Theme.of(
-                context,
-              ).colorScheme.outlineVariant.withValues(alpha: 0.4),
+              color: Theme.of(context).colorScheme.outlineVariant
+                  .withValues(alpha: 0.4),
             ),
           ),
         ),

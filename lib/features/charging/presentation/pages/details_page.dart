@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/utils/date_formatter.dart';
 import '../../domain/entities/charging_session.dart';
@@ -131,9 +131,9 @@ class _DetailsPageState extends State<DetailsPage> {
       }
 
       final position = _scrollController.position;
-      final reveal = RenderAbstractViewport.of(
-        target,
-      ).getOffsetToReveal(target, 0).offset;
+      final reveal = RenderAbstractViewport.of(target)
+          .getOffsetToReveal(target, 0)
+          .offset;
       _scrollController.animateTo(
         (reveal - barHeight).clamp(
           position.minScrollExtent,
@@ -207,9 +207,8 @@ class _DetailsPageState extends State<DetailsPage> {
               ),
               Divider(
                 height: 1,
-                color: Theme.of(
-                  context,
-                ).colorScheme.outlineVariant.withValues(alpha: 0.35),
+                color: Theme.of(context).colorScheme.outlineVariant
+                    .withValues(alpha: 0.35),
               ),
             ],
           ),
@@ -265,9 +264,8 @@ class _DetailsPageState extends State<DetailsPage> {
               end: 16,
             ),
             extendedIconLabelSpacing: 6,
-            extendedTextStyle: Theme.of(
-              context,
-            ).textTheme.labelLarge?.copyWith(fontSize: 13),
+            extendedTextStyle: Theme.of(context).textTheme.labelLarge
+                ?.copyWith(fontSize: 13),
           ),
         ),
         body: RefreshIndicator(
