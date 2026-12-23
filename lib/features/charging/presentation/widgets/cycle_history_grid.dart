@@ -10,21 +10,20 @@ import '../../domain/entities/charging_prediction.dart';
 import '../../domain/entities/charging_session.dart';
 import '../utils/charging_type_ui.dart';
 
-/// A GitHub-contribution-style habit grid for charging sessions.
+/// The latest charges and the ones due after them, one box per charge.
 ///
 /// Layout rules
 /// ─────────────
-/// • Each row holds [AppConstants.cycleLength] boxes, oldest first. A cycle
-///   with more fast charges than that carries on in the next row.
-/// • Boxes fill left-to-right; each logged entry lights up the next box.
-/// • Fast charge → teal hues, slow charge → amber hues.
-/// • Shade is relative to the amount added in that session, so heavy charges
-///   stand out from top-up charges at a glance.
-/// • Every open slot of the current cycle shows the charge it is waiting for:
-///   teal bolts for the fast slots, amber for the slow slot that closes the
-///   cycle. The amber turns strong once the slow charge is due next.
-/// • A slow charge always closes its cycle, so a slow charge logged early
-///   leaves the rest of its row empty and the next cycle starts a new row.
+/// • There is one row of [AppConstants.cycleLength] boxes. The first two are the
+///   latest logged charges and the rest are the charges due next, in order, so
+///   the row moves one place to the left with every charge.
+/// • Before anything is logged, every box is a charge still to come.
+/// • The charges due run on into the next cycle: the fast charges left in this
+///   one, its slow charge, then fast charges again.
+/// • Fast charge → teal hues, slow charge → amber hues. Logged charges are
+///   solid, the ones due are dashed, and the very next one is the strongest.
+/// • A logged charge's shade is relative to the amount it added, so heavy
+///   charges stand out from top-up charges at a glance.
 class CycleHistoryGrid extends StatelessWidget {
   const CycleHistoryGrid({
     required this.sessions,
@@ -40,15 +39,19 @@ class CycleHistoryGrid extends StatelessWidget {
   final VoidCallback onLogCharge;
   final ChargingPrediction? prediction;
 
-  /// The one row home screen version: the title, the row being filled and the
+  /// The one row home screen version: the title, the row of charges and the
   /// action. It leaves out tooltips too, as they need an [Overlay], which the
   /// offscreen render does not have.
   final bool compact;
 
+  /// Finds the compact card's progress track, which the native home screen
+  /// widget fills in.
+  static const progressTrackKey = ValueKey('charging-progress-track');
+
   static const _cycleLen = AppConstants.cycleLength;
+  static const _recentCount = 2;
   static const _gap = 7.0;
   static const _actionWidth = 92.0;
-  static const _maxRows = 6;
   static const _actionGap = 12.0;
   static const _maxBoxSize = 46.0;
 
@@ -59,9 +62,6 @@ class CycleHistoryGrid extends StatelessWidget {
 
     final cycles = ChargingCycle.group(sessions);
     final completedCycles = cycles.length - 1;
-    final rows = _rowsFor(cycles);
-    final maxRows = compact ? 1 : _maxRows;
-    final firstRow = math.max(0, rows.length - maxRows);
 
     return Card(
       shape: RoundedRectangleBorder(
@@ -89,16 +89,17 @@ class CycleHistoryGrid extends StatelessWidget {
                     _Legend(scheme: scheme),
                   ] else ...[
                     const Spacer(),
-                    if (prediction != null)
-                      SizedBox(
-                        width: 72,
-                        child: _PredictionBar(
-                          prediction: prediction!,
-                          scheme: scheme,
-                          height: 8,
+                    if (prediction case final prediction?) ...[
+                      _PredictionTrack(key: progressTrackKey, scheme: scheme),
+                      const SizedBox(width: 6),
+                      Text(
+                        AppDateFormatter.monthDay(prediction.nextChargeDate),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                    if (prediction != null) const SizedBox(width: 10),
+                      const SizedBox(width: 10),
+                    ],
                     _Legend(scheme: scheme),
                   ],
                 ],
@@ -125,38 +126,17 @@ class CycleHistoryGrid extends StatelessWidget {
                     constraints.maxWidth - actionWidth - _actionGap - gaps;
                 final boxSize = (room / _cycleLen).clamp(18.0, _maxBoxSize);
 
-                return Column(
-                  children: [
-                    for (var row = firstRow; row < rows.length; row++)
-                      Padding(
-                        padding: EdgeInsets.only(
-                          bottom: row == rows.length - 1 ? 0 : 8,
-                        ),
-                        child: _CycleRow(
-                          slots: _slotsFor(rows[row]),
-                          boxSize: boxSize,
-                          actionWidth: actionWidth,
-                          isActive: row == rows.length - 1,
-                          fastRemaining: cycle.fastRemaining,
-                          showTooltips: !compact,
-                          onLogCharge: onLogCharge,
-                          scheme: scheme,
-                        ),
-                      ),
-                  ],
+                return _CycleRow(
+                  recent: _recentCharges(cycles),
+                  boxSize: boxSize,
+                  actionWidth: actionWidth,
+                  cycle: cycle,
+                  showTooltips: !compact,
+                  onLogCharge: onLogCharge,
+                  scheme: scheme,
                 );
               },
             ),
-            if (!compact && rows.length > maxRows)
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: Text(
-                  'Showing the last $maxRows of ${rows.length} rows',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: scheme.onSurfaceVariant.withValues(alpha: 0.8),
-                  ),
-                ),
-              ),
             if (!compact) ...[
               const SizedBox(height: 14),
               _NextUpHint(cycle: cycle, hasSessions: sessions.isNotEmpty),
@@ -168,76 +148,59 @@ class CycleHistoryGrid extends StatelessWidget {
   }
 
   String _subtitle(int completedCycles) {
-    if (sessions.isEmpty) return 'Each box is one logged charge';
+    if (sessions.isEmpty) return 'Each box is one charge, starting with the next';
 
     final cycleWord = completedCycles == 1 ? 'cycle' : 'cycles';
     return '$completedCycles $cycleWord complete · '
         '${cycle.fastCount}/${cycle.targetFast} fast this cycle';
   }
 
-  /// Lays the cycles out in rows of [_cycleLen] boxes. The last row is always
-  /// the one being filled, so it is added even when it starts out empty.
-  List<List<ChargingSession>> _rowsFor(List<List<ChargingSession>> cycles) {
-    final rows = <List<ChargingSession>>[];
-    for (final cycle in cycles) {
-      for (var start = 0; start < cycle.length; start += _cycleLen) {
-        rows.add(
-          cycle.sublist(start, math.min(start + _cycleLen, cycle.length)),
-        );
-      }
-    }
-
-    if (cycles.last.length % _cycleLen == 0) {
-      rows.add(const []);
-    }
-    return rows;
+  /// The latest charges, oldest first, whichever cycles they belong to.
+  List<ChargingSession> _recentCharges(List<List<ChargingSession>> cycles) {
+    final ordered = cycles.expand((cycle) => cycle).toList();
+    return ordered.sublist(math.max(0, ordered.length - _recentCount));
   }
-
-  List<ChargingSession?> _slotsFor(List<ChargingSession> row) =>
-      List.generate(_cycleLen, (i) => i < row.length ? row[i] : null);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// One cycle row (5 boxes + label)
+// The row of boxes and its action
 // ─────────────────────────────────────────────────────────────────────────────
 class _CycleRow extends StatelessWidget {
   const _CycleRow({
-    required this.slots,
+    required this.recent,
     required this.boxSize,
     required this.actionWidth,
-    required this.isActive,
-    required this.fastRemaining,
+    required this.cycle,
     required this.showTooltips,
     required this.onLogCharge,
     required this.scheme,
   });
 
-  final List<ChargingSession?> slots;
+  final List<ChargingSession> recent;
   final double boxSize;
   final double actionWidth;
-  final bool isActive;
-  final int fastRemaining;
+  final ChargingCycle cycle;
   final bool showTooltips;
   final VoidCallback onLogCharge;
   final ColorScheme scheme;
 
   @override
   Widget build(BuildContext context) {
-    final filledCount = slots.where((slot) => slot != null).length;
-    // The first open slot of the active cycle is the one to log right now.
-    final nextIndex = isActive && filledCount < slots.length ? filledCount : -1;
+    const length = CycleHistoryGrid._cycleLen;
+    final filledCount = recent.length;
 
     return Row(
       children: [
-        for (var i = 0; i < slots.length; i++)
+        for (var i = 0; i < length; i++)
           Padding(
             padding: EdgeInsets.only(
-              right: i == slots.length - 1 ? 0 : CycleHistoryGrid._gap,
+              right: i == length - 1 ? 0 : CycleHistoryGrid._gap,
             ),
             child: _ChargeBox(
-              session: slots[i],
-              hintType: isActive ? _hintFor(i - filledCount) : null,
-              isNext: i == nextIndex,
+              session: i < filledCount ? recent[i] : null,
+              hintType: i < filledCount ? null : _typeDue(i - filledCount),
+              // The first open slot is the one to log right now.
+              isNext: i == filledCount,
               showTooltip: showTooltips,
               size: boxSize,
               scheme: scheme,
@@ -246,20 +209,18 @@ class _CycleRow extends StatelessWidget {
         const SizedBox(width: CycleHistoryGrid._actionGap),
         SizedBox(
           width: actionWidth,
-          child: isActive
-              ? _LogChargeButton(onPressed: onLogCharge)
-              : const SizedBox.shrink(),
+          child: _LogChargeButton(onPressed: onLogCharge),
         ),
       ],
     );
   }
 
-  /// What belongs in the open slot [openIndex] places after the last charge:
-  /// the remaining fast charges, then the slow one that closes the cycle.
-  ChargingType? _hintFor(int openIndex) {
-    if (openIndex < 0) return null;
-    if (openIndex < fastRemaining) return ChargingType.fast;
-    return openIndex == fastRemaining ? ChargingType.slow : null;
+  /// The type of the charge due [position] places after the next one: the fast
+  /// charges left in this cycle, its slow charge, then whole cycles after that.
+  ChargingType _typeDue(int position) {
+    final afterFast = position - cycle.fastRemaining;
+    final isSlow = afterFast >= 0 && afterFast % (cycle.targetFast + 1) == 0;
+    return isSlow ? ChargingType.slow : ChargingType.fast;
   }
 }
 
@@ -561,73 +522,24 @@ class _LegendDot extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Prediction fill bar — compact pulse indicator shown inside the card header
+// Prediction track — the empty bar shown inside the compact card header
 // ─────────────────────────────────────────────────────────────────────────────
-class _PredictionBar extends StatelessWidget {
-  const _PredictionBar({
-    required this.prediction,
-    required this.scheme,
-    this.height = 4,
-  });
+/// Only the track is drawn here. The fill depends on today's date, so the
+/// native widget paints it and can move it on without the app being opened.
+class _PredictionTrack extends StatelessWidget {
+  const _PredictionTrack({required this.scheme, super.key});
 
-  final ChargingPrediction prediction;
   final ColorScheme scheme;
-  final double height;
 
   @override
-  Widget build(BuildContext context) {
-    final accent = scheme.primary;
-    final fill = prediction.fillFraction;
-    final isOverdue = prediction.urgency == PredictionUrgency.soon;
-
-    return ClipRRect(
+  Widget build(BuildContext context) => Container(
+    width: 72,
+    height: 8,
+    decoration: BoxDecoration(
+      color: scheme.primary.withValues(alpha: 0.10),
       borderRadius: BorderRadius.circular(99),
-      child: SizedBox(
-        height: height,
-        child: CustomPaint(
-          painter: _BarPainter(
-            fraction: fill,
-            pulse: 0.5,
-            color: accent,
-            baseAlpha: isOverdue ? 0.55 : 0.35,
-          ),
-          child: Container(color: accent.withValues(alpha: 0.10)),
-        ),
-      ),
-    );
-  }
-}
-
-class _BarPainter extends CustomPainter {
-  const _BarPainter({
-    required this.fraction,
-    required this.pulse,
-    required this.color,
-    required this.baseAlpha,
-  });
-
-  final double fraction;
-  final double pulse;
-  final Color color;
-  final double baseAlpha;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (fraction <= 0) return;
-    canvas.drawRect(
-      Rect.fromLTWH(0, 0, size.width * fraction, size.height),
-      Paint()
-        ..color = color.withValues(alpha: baseAlpha + 0.20 * pulse)
-        ..style = PaintingStyle.fill,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_BarPainter old) =>
-      old.fraction != fraction ||
-      old.pulse != pulse ||
-      old.color != color ||
-      old.baseAlpha != baseAlpha;
+    ),
+  );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

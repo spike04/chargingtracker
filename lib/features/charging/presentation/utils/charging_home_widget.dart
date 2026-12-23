@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -17,9 +18,12 @@ import '../widgets/cycle_history_grid.dart';
 ///
 /// Home screen widgets cannot host Flutter, so the real [CycleHistoryGrid], in
 /// its compact one row form, is drawn to a PNG that the native widget displays. Sessions only change inside
-/// the app, so refreshing the image from there keeps it current.
+/// the app, so refreshing the image from there keeps it current. The progress
+/// fill also changes with the date, so the native widget paints that part over
+/// the image and refreshes it every day.
 abstract final class ChargingHomeWidget {
   static const _imageKey = 'charging_card';
+  static const _progressKey = 'charging_progress';
   static const _androidProvider =
       'com.rubin.chargingtracker.ChargingCardWidgetProvider';
   static const _logChargeHost = 'log';
@@ -52,8 +56,15 @@ abstract final class ChargingHomeWidget {
 
     _pendingUpdate = _pendingUpdate.then((_) async {
       try {
-        final image = await _renderCard(sessions);
+        final prediction = ChargingPrediction.fromSessions(sessions);
+        final (:image, :track) = await _renderCard(sessions, prediction);
         await HomeWidget.saveFile(_imageKey, image, extension: 'png');
+        await HomeWidget.saveWidgetData<String>(
+          _progressKey,
+          prediction == null || track == null
+              ? null
+              : _encodeProgress(prediction, track),
+        );
         await HomeWidget.updateWidget(qualifiedAndroidName: _androidProvider);
       } catch (error, stackTrace) {
         developer.log(
@@ -66,7 +77,28 @@ abstract final class ChargingHomeWidget {
     });
   }
 
-  static Widget _buildCard(List<ChargingSession> sessions) => MediaQuery(
+  /// What the native widget needs to paint the fill for any given day: where
+  /// the track is in the image, its colour, and the dates it runs between.
+  static String _encodeProgress(ChargingPrediction prediction, Rect track) =>
+      jsonEncode({
+        'left': track.left * _pixelRatio,
+        'top': track.top * _pixelRatio,
+        'right': track.right * _pixelRatio,
+        'bottom': track.bottom * _pixelRatio,
+        'color': _theme.colorScheme.primary.toARGB32(),
+        'lastChargeDay': _epochDay(prediction.lastChargedAt),
+        'nextChargeDay': _epochDay(prediction.nextChargeDate),
+      });
+
+  /// The calendar date as days since 1970, whatever the time zone.
+  static int _epochDay(DateTime date) =>
+      DateTime.utc(date.year, date.month, date.day).millisecondsSinceEpoch ~/
+      Duration.millisecondsPerDay;
+
+  static Widget _buildCard(
+    List<ChargingSession> sessions,
+    ChargingPrediction? prediction,
+  ) => MediaQuery(
     data: const MediaQueryData(
       size: Size(_cardWidth, 1000),
       devicePixelRatio: _pixelRatio,
@@ -81,7 +113,7 @@ abstract final class ChargingHomeWidget {
           child: CycleHistoryGrid(
             sessions: sessions,
             cycle: ChargingCycle.fromSessions(sessions),
-            prediction: ChargingPrediction.fromSessions(sessions),
+            prediction: prediction,
             onLogCharge: () {},
             compact: true,
           ),
@@ -92,7 +124,10 @@ abstract final class ChargingHomeWidget {
 
   /// Draws the card offscreen at its natural height, so the image has no blank
   /// space around it however many rows the card has.
-  static Future<Uint8List> _renderCard(List<ChargingSession> sessions) async {
+  static Future<({Uint8List image, Rect? track})> _renderCard(
+    List<ChargingSession> sessions,
+    ChargingPrediction? prediction,
+  ) async {
     final boundary = RenderRepaintBoundary();
     final pipelineOwner = PipelineOwner();
     final buildOwner = BuildOwner(focusManager: FocusManager());
@@ -113,7 +148,7 @@ abstract final class ChargingHomeWidget {
 
     final root = RenderObjectToWidgetAdapter<RenderBox>(
       container: boundary,
-      child: _buildCard(sessions),
+      child: _buildCard(sessions, prediction),
     ).attachToRenderTree(buildOwner);
 
     try {
@@ -125,13 +160,14 @@ abstract final class ChargingHomeWidget {
         ..flushCompositingBits()
         ..flushPaint();
 
+      final track = _findTrack(root, boundary);
       final image = await boundary.toImage(pixelRatio: _pixelRatio);
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
       image.dispose();
       if (bytes == null) {
         throw StateError('The card could not be encoded.');
       }
-      return bytes.buffer.asUint8List();
+      return (image: bytes.buffer.asUint8List(), track: track);
     } finally {
       RenderObjectToWidgetAdapter<RenderBox>(
         container: boundary,
@@ -142,5 +178,23 @@ abstract final class ChargingHomeWidget {
         ..finalizeTree();
       buildOwner.focusManager.dispose();
     }
+  }
+
+  /// Where the progress track sits in the card. A [GlobalKey] cannot be used, as
+  /// those only resolve in the app's own tree and not in this offscreen one.
+  static Rect? _findTrack(Element root, RenderObject boundary) {
+    Rect? track;
+    void visit(Element element) {
+      if (track != null) return;
+      if (element.widget.key == CycleHistoryGrid.progressTrackKey) {
+        final box = element.renderObject! as RenderBox;
+        track = box.localToGlobal(Offset.zero, ancestor: boundary) & box.size;
+        return;
+      }
+      element.visitChildren(visit);
+    }
+
+    root.visitChildren(visit);
+    return track;
   }
 }

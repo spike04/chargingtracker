@@ -22,6 +22,9 @@ import '../widgets/stat_card.dart';
 const _horizontal = 16.0;
 const _toolbarHeight = 76.0;
 
+/// How many sessions "Recent activity" lists; "View all" has the rest.
+const _recentCount = 10;
+
 enum _BackupAction { export, import }
 
 class DashboardPage extends StatelessWidget {
@@ -199,7 +202,7 @@ class DashboardPage extends StatelessWidget {
                             ),
                           )
                         else
-                          for (final session in state.sessions.take(3)) ...[
+                          for (final session in state.sessions.take(_recentCount)) ...[
                             SessionCard(
                               session: session,
                               onEdit: () => openChargingSessionSheet(
