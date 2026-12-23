@@ -54,6 +54,15 @@ class ChargingCycle {
     return cycles;
   }
 
+  /// Whether a group from [group] is exactly the target number of fast charges
+  /// followed by its slow charge.
+  static bool followsPattern(
+    List<ChargingSession> charges, {
+    int targetFast = AppConstants.targetFastCharges,
+  }) =>
+      charges.length == targetFast + 1 &&
+      charges.last.type == ChargingType.slow;
+
   final int fastCount;
   final int targetFast;
   final int cycleNumber;
@@ -65,4 +74,12 @@ class ChargingCycle {
 
   /// Fast charges left before the slow charge is due.
   int get fastRemaining => needsFast ? targetFast - fastCount : 0;
+
+  /// The type of the charge due [position] places after the next one: the fast
+  /// charges left in this cycle, its slow charge, then whole cycles after that.
+  ChargingType typeDue(int position) {
+    final afterFast = position - fastRemaining;
+    final isSlow = afterFast >= 0 && afterFast % (targetFast + 1) == 0;
+    return isSlow ? ChargingType.slow : ChargingType.fast;
+  }
 }

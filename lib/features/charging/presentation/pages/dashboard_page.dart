@@ -18,9 +18,12 @@ import '../widgets/frosted_bar.dart';
 import '../widgets/next_charge_prediction_card.dart';
 import '../widgets/session_card.dart';
 import '../widgets/stat_card.dart';
+import 'charging_pattern_page.dart';
 
 const _horizontal = 16.0;
-const _toolbarHeight = 76.0;
+
+/// Widest the dashboard's content gets.
+const dashboardMaxWidth = 1100.0;
 
 /// How many sessions "Recent activity" lists; "View all" has the rest.
 const _recentCount = 10;
@@ -61,7 +64,7 @@ class DashboardPage extends StatelessWidget {
           elevation: 0,
           scrolledUnderElevation: 0,
           flexibleSpace: const SizedBox.expand(child: FrostedBar()),
-          toolbarHeight: _toolbarHeight,
+          toolbarHeight: FrostedBar.toolbarHeight,
           titleSpacing: 16,
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -110,7 +113,7 @@ class DashboardPage extends StatelessWidget {
         ),
         body: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1100),
+            constraints: const BoxConstraints(maxWidth: dashboardMaxWidth),
             child: RefreshIndicator(
               onRefresh: () => refreshChargingData(context),
               child: CustomScrollView(
@@ -124,7 +127,7 @@ class DashboardPage extends StatelessWidget {
                         SizedBox(
                           height:
                               MediaQuery.paddingOf(context).top +
-                              _toolbarHeight +
+                              FrostedBar.toolbarHeight +
                               8,
                         ),
                         if (state.prediction != null)
@@ -149,6 +152,7 @@ class DashboardPage extends StatelessWidget {
                             prediction: state.prediction,
                             onLogCharge: () =>
                                 openChargingSessionSheet(context),
+                            onViewPattern: () => openChargingPattern(context),
                           ),
                         ),
                         const SizedBox(height: 24),

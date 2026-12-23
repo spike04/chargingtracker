@@ -7,6 +7,9 @@ import 'package:material_ui/material_ui.dart';
 class FrostedBar extends StatelessWidget {
   const FrostedBar({this.child, super.key});
 
+  /// Toolbar height of the pages that use this as their app bar background.
+  static const toolbarHeight = 76.0;
+
   final Widget? child;
 
   @override
